@@ -99,3 +99,44 @@ docker exec -it kafka kafka-topics --list --bootstrap-server localhost:9092
 - **Container name already in use**: remove the old one with `docker rm -f kafka`, then start again.
 - **Container starts then exits**: read `docker logs kafka --tail 25` for the real exception.
 - **`docker compose config`**: prints the fully parsed configuration that will be sent to the container. Best tool to confirm your file is valid.
+
+---
+
+## Phase 1 Notes — Producers, Consumers & Consumer Groups
+
+Concepts learned building the first Python producer and consumer.
+
+### Setup & infrastructure
+- Kafka is software that runs inside a container; a container "starting" is not the same as the broker being ready. Confirm with `Kafka Server started` in the logs.
+- A broker is only live once it boots cleanly and listens on port 9092.
+- YAML parse errors in the compose file make Kafka fall back to bad defaults. `docker compose config` shows the real parsed config. The Confluent image handles local KRaft setup more reliably.
+
+### Topics & partitions
+- A topic is a named stream, split into partitions (this topic has 3).
+- Each partition is an independent, ordered log.
+- `--describe` shows partition count, replication factor, leader, and ISR (in-sync replicas).
+
+### Offsets
+- An offset is a message's position within a partition (its line number, starting at 0).
+- Offsets are per-partition, not global, and never go backward.
+- "partition 1, offset 4" points to exactly one message, permanently.
+
+### Storage & replay
+- Kafka stores messages on disk; reading does not delete them.
+- Without `--from-beginning`, a consumer sees only new messages. With it (or `auto.offset.reset: earliest`), it reads from offset 0 — but only if the group has never read before.
+
+### Keys & ordering
+- Same key always goes to the same partition.
+- Order is guaranteed only within a partition, not across the whole topic.
+- Keying by user ID keeps that user's events together and in order.
+
+### Producing (Python)
+- `produce()` queues a message; `flush()` actually sends it.
+- A delivery callback returns a receipt: which topic, partition, and offset the message landed in.
+- Define functions before you use them.
+
+### Consuming & consumer groups (Python)
+- A consumer polls in a loop; keys and values come back as bytes (`b'...'`).
+- Consumers in the same `group.id` share partitions — they split the work, not duplicate it.
+- Adding consumers scales reads, but partition count is the ceiling: with 3 partitions, a 4th consumer sits idle.
+- A group remembers its committed offset, so a restart resumes where it left off (why a used group can look "silent").
